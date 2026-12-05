@@ -1,0 +1,72 @@
+plugins {
+    // 钉选 6.0.54（MDK 写 [6.0,6.2)）；版本更新时同步 versions.js 矩阵。
+    id 'net.minecraftforge.gradle' version '6.0.54'
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+}
+
+version = "0.3.5"
+group = "com.modernwar.ui"
+archivesBaseName = "modernwarui"
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: mapping_channel, version: mapping_version
+    copyIdeResources = true
+    runs {
+        client {
+            workingDirectory project.file('run')
+        }
+        server {
+            workingDirectory project.file('run')
+        }
+        gameTestServer {
+            workingDirectory project.file('run')
+        }
+        data {
+            workingDirectory project.file('run')
+            args '--mod', mod_id, '--all'
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // [mc:dependencies]
+    minecraft "net.minecraftforge:forge:1.20.1-47.3.0"
+
+    // 卓越前线本体：只用于编译期类型引用（识别 FuMO25 雷达方块实体等）。
+    // 运行时由玩家 mods 目录提供，绝不打进我们的 jar（本体是 GPL-3.0，我们只是运行时依赖）。
+    // 把本体 jar 放到项目根目录并命名为 libs-superbwarfare.jar，或在 gradle.properties 里
+    // 把 sbw_jar 指到别处（也支持绝对路径）。
+    compileOnly files(sbw_jar)
+}
+
+// mods.toml / pack.mcmeta 里的 ${mod_id} 等由 Gradle expand 替换（与 scaffold 的 {{}} 不冲突）。
+def replaceProperties = [
+    minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
+    forge_version: forge_version, forge_version_range: forge_version_range,
+    loader_version_range: loader_version_range,
+    mapping_channel: mapping_channel, mapping_version: mapping_version,
+    mod_id: mod_id, mod_name: mod_name, mod_license: mod_license,
+    mod_version: mod_version, mod_authors: mod_authors, mod_description: mod_description,
+]
+
+processResources {
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) { expand replaceProperties }
+}
+
+jar {
+    manifest {
+        attributes([
+            "Specification-Title": mod_id,
+            "Implementation-Version": project.version,
+        ])
+    }
+    finalizedBy 'reobfJar'
+}

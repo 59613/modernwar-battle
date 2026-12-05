@@ -1,0 +1,85 @@
+# ============================================================
+#  仓库只跟踪：两个目录（mcbuild/ mwui/）+ 三个根文件
+# ============================================================
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/mcbuild/
+!/mwui/
+
+# ---- 通用构建产物 ----
+build/
+.gradle/
+out/
+run/
+logs/
+*.class
+
+# ---- Python ----
+__pycache__/
+*.pyc
+
+# ---- 临时/调试残渣（递归生效） ----
+*.bak*
+sess.jsonl
+*.out.txt
+
+# mcbuild 的调试目录与临时文件
+mcbuild/_log/
+mcbuild/_x/
+mcbuild/_peek.py
+mcbuild/_.py
+mcbuild/_*.py
+mcbuild/_*.txt
+mcbuild/_*.json
+mcbuild/*.txt
+mcbuild/*.log
+mcbuild/*.zip
+mcbuild/mw/
+mcbuild/shop.json
+
+# mwui 的调试目录与临时文件
+mwui/_preview/
+mwui/_*.py
+mwui/_*.txt
+mwui/_*.png
+mwui/_*.json
+
+# ---- 第三方分发包：版权归属方，不进仓库 ----
+dl/
+*.jar
+!mwui/gradle/wrapper/gradle-wrapper.jar
+
+# ---- mcbuild 的一次性补丁脚本 ----
+# 当时逐步改 build_mod.py 用的，最终状态已全部并入 build_mod.py
+mcbuild/patch_*.py
+mcbuild/fix*.py
+mcbuild/check_v*.py
+mcbuild/audit_*.py
+
+# ---- mwui 的生成物 ----
+# 内嵌数据包与商品表由 build_mod.py 同步，clone 后先跑生成器再构建
+mwui/src/main/resources/data/
+mwui/src/main/resources/assets/modernwarui/shop.json
+
+# ---- IDE / OS ----
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# ---- mcbuild 只保留生成器 + 校验器 + 价格表 + 文档 ----
+# 其余（渲染预览脚本、临时 json、*.out、探针脚本）都是开发过程残留
+mcbuild/*
+!mcbuild/build_mod.py
+!mcbuild/verify_mod.py
+!mcbuild/verify_sem.py
+!mcbuild/shop_prices.json
+!mcbuild/rebuild.bat
+!mcbuild/*.md
+
+# ---- mwui 的 python 辅助脚本不跟踪（构建用 gradle）----
+mwui/*.py
+mwui/*.sh

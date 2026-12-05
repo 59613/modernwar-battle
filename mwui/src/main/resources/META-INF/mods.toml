@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="卓越前线 战局GUI"
+displayTest="IGNORE_SERVER_VERSION"
+description="给现代化战局做一个真正的 GUI 面板：按 J 键（可改）随时打开，基地商店带图标、价格与右键回收。数据包内容已整包内嵌，无需另装数据包。纯附属，不修改卓越前线本体。"
+
+[[dependencies.${mod_id}]]
+    modId="forge"
+    versionRange="${forge_version_range}"
+    mandatory=true
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    versionRange="${minecraft_version_range}"
+    mandatory=true
+    ordering="NONE"
+    side="BOTH"
