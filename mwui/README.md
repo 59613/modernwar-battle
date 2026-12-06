@@ -2,9 +2,9 @@
 
 给「现代化战局」做的前端。**纯附属**：不修改卓越前线（superbwarfare）本体，也不修改数据包内容。
 
-- 当前版本：**0.3.6**
+- 当前版本：**0.3.7**
 - 依赖：Forge 1.20.1 / 47.x、Java 17
-- 数据包「现代化战局 0.9.9.46」已整包内嵌，**只需要装这一个 jar**
+- 数据包「现代化战局 0.9.9.47」已整包内嵌，**只需要装这一个 jar**
 
 ---
 
@@ -150,7 +150,7 @@
 
 **注意**：这些贴图是卓越前线自带的，本模组只按资源路径引用，不复制、不修改任何原文件。
 
-## 1.4 内嵌的数据包（0.9.9.46）都做了什么
+## 1.4 内嵌的数据包（0.9.9.47）都做了什么
 
 | 模块 | 内容 |
 |---|---|
@@ -286,7 +286,7 @@
 
 ---
 
-## 1.10 基地旁成簇不动的村民：已修（0.9.9.46）
+## 1.10 基地旁成簇不动的村民：已修（0.9.9.47）
 
 **现象**：走到蓝方基地（+300 格左右）会看到一堆静止不动的村民挤在一起。
 
@@ -295,7 +295,7 @@
 后面紧跟的 `kill` 就落空了。村民带着 `mw.land` / `mw.solo_npc` 豁免标签，`mob/purge` 又会跳过它们，
 于是越堆越多，直到玩家走过去把区块加载出来才「现身」。
 
-**修法**（数据包 0.9.9.46）：
+**修法**（数据包 0.9.9.47）：
 
 1. `crystal/solo_build` 从每 tick 降到每秒一次，且每次召唤前先清掉上一次遗留的；
 2. `point/build_N` 在召唤前也先 kill 自己那一种标签；
@@ -308,7 +308,7 @@
 
 # 二、安装
 
-1. 把 `卓越前线战局GUI-modernwarui-0.3.6.jar` 放进 `mods/`
+1. 把 `卓越前线战局GUI-modernwarui-0.3.7.jar` 放进 `mods/`
 2. **删掉**旧的 `现代战争战局_modernwar-*.jar`（数据包已内嵌，共存会重复注册函数，`/reload` 会报错）
 3. 启动游戏，进存档后按 **J**
 
@@ -347,7 +347,7 @@ export GRADLE_USER_HOME="$PWD/.gradle-home"
 cd mwui && ./gradlew.bat build --offline --console=plain
 ```
 
-产物 `mwui/build/libs/modernwarui-0.3.6.jar`。
+产物 `mwui/build/libs/modernwarui-0.3.7.jar`。
 
 **`GRADLE_USER_HOME` 必须指向工作区内的目录**（不要用默认的 `~/.gradle`），否则 ForgeGradle 的 AccessTransformer 可能在受限环境下因为只读文件系统崩掉（`ReadOnlyFileSystemException`）。
 
@@ -404,3 +404,54 @@ mwui/src/main/java/com/modernwar/ui/
 **商品悬停：普通 vs 按住 Shift**
 
 ![悬停](docs/preview_tip.png)
+
+## 1.11 代码拆分与一键构建（0.9.9.47 / GUI 0.3.7）
+
+这一版没有新玩法，只做「把该拆的拆开、把该并的并起来」。
+
+**删掉的死代码（数据包 152 → 134 文件，115 KB → 95 KB，减 17.7%）**
+
+| 删掉的 | 依据 |
+|---|---|
+| `shop/p1..p15`、`shop/draw`、`shop/open`（361 条 `tellraw`，107 KB） | GUI 版根本不发 `40..54`，这条链只能从聊天栏触发 |
+| `menu/admin`（17 条 `tellraw`） | 0.9.9.39 起管理页由 GUI 渲染，函数 0 调用点 |
+| `mw_cd` objective、`mw_shop` objective 与 3 处写入 | 前者 0 读 0 写，后者随聊天版商店一起删除 |
+
+保留：`shop/buy` / `shop/pay` / `shop/route` / `shop/points` —— 真正扣款发货和查点数，`/mw buy` 与 GUI 都靠它。
+
+**版本号单一事实源**
+
+新建仓库根目录的 `versions.properties`：
+
+```properties
+datapack=0.9.9.47
+mod=0.3.7
+```
+
+以前要同步改 7 处（`build_mod.py` 的 `OUT`/`version`/`pack.mcmeta`、`verify_mod.py` 的 jar 路径、`build.gradle`、`gradle.properties`、`mwui/src/main/resources/pack.mcmeta`），漏一处就会得到版本号不一致的产物。现在只有这一处。
+
+**一键构建**
+
+- Windows：双击 `mcbuild/build_all.bat`
+- bash：`./mcbuild/build_all.sh`
+
+顺序是「生成数据包 → 校验 → 语义检查 → Gradle 构建」。不把前两步塞进 Gradle，是因为 `build_mod.py` 会重建并同步 `mwui/src/main/resources`，而 `verify_mod.py` 要读刚构建出来的 jar —— 顺序和路径都不适合交给 Gradle 管。
+
+**Java 侧拆成 4 个文件（`ShopScreen` 973 → 617 行）**
+
+| 文件 | 行数 | 职责 |
+|---|---|---|
+| `ShopScreen.java` | 617 | 只负责「画什么、点什么」 |
+| `ShopLayout.java` | 201 | 纯几何：窗口多宽 → 几列、格子多大、这页几行 |
+| `GunStats.java` | 162 | 枪械数值 → 可读文本（类型/伤害/弹速/射速/弹匣/散布/穿甲/重量/换弹/爆炸/倍镜/弹丸数） |
+| `ShopIcons.java` | 117 | 商品 → 图标（载具走 `vehicle_icon` 侧视图） |
+
+`ShopLayout` 是纯数学、不 import 任何 Minecraft 类，可以脱离游戏单独验证；`GunStats` 同理。
+
+**雷达发光清理的小优化**
+
+扫描 chunk 数从 121 降到 81，并加了两道剪枝：区块 AABB 与 64 格圆不相交就跳过、空 chunk（无 BlockEntity）直接跳过。
+
+**为什么枪械数值仍在构建期抄，而不在运行时读 `GunData`**
+
+`sbw/guns/*.json` 是**服务端数据包**里的数据。单人/局域网时客户端与服务器同进程，能拿到；但专用服务器上客户端读不到，`GunData.get(stack, GunProp.X)` 会退回默认值 —— 而这是个纯客户端 GUI。构建期静态抄一份，任何环境下取值一致。

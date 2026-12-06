@@ -10,7 +10,23 @@ import io, os, json, shutil, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, 'mw', 'root')
 NS   = 'modernwar'
-OUT  = os.path.join(HERE, '现代战争战局_modernwar-0.9.9.46.jar')
+def _load_versions():
+    p = os.path.join(os.path.dirname(HERE), 'versions.properties')
+    v = {}
+    for line in io.open(p, encoding='utf-8'):
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        k, val = line.split('=', 1)
+        v[k.strip()] = val.strip()
+    return v
+
+
+_VER = _load_versions()
+DP_VER = _VER['datapack']    # 数据包版本（唯一事实源：../versions.properties）
+MOD_VER = _VER['mod']        # GUI 模组版本（同上）
+
+OUT  = os.path.join(HERE, '现代战争战局_modernwar-%s.jar' % DP_VER)
 
 PROTECT = 120     # 占领后保护期（秒），期内任何一方都夺不走
 CAPTURE = 45      # 单方持续控制多少秒判定占领
@@ -59,14 +75,14 @@ _mods_toml = (
     '\n'
     '[[mods]]\n'
     'modId="modernwar"\n'
-    'version="0.9.9.46"\n'
+    'version="' + DP_VER + '"\n'
     'displayName="现代战争：战局系统"\n'
     "description='''\n" + _desc + "\n'''\n"
 )
 w('META-INF/mods.toml', _mods_toml)
 
 w('pack.mcmeta', json.dumps({"pack": {"pack_format": 15,
-                                      "description": "现代战争战局系统 modernwar 0.9.9.46"}},
+                                      "description": ("现代战争战局系统 modernwar " + DP_VER)}},
                             ensure_ascii=False, indent=2) + '\n')
 
 wj('data/minecraft/tags/functions/load.json', {"replace": False, "values": ["%s:load" % NS]})
@@ -83,8 +99,7 @@ _init = [
     'scoreboard objectives add mw_own dummy',
     'scoreboard objectives add mw_prog dummy',
     'scoreboard objectives add mw_id dummy',
-    'scoreboard objectives add mw_cd dummy',
-    'scoreboard objectives add mw_loot dummy',
+     'scoreboard objectives add mw_loot dummy',
     'scoreboard objectives add mw_lock dummy',
     '# 每个据点的目标坐标（#p1..#pN 各存一份），用于区块卸载后重建计算用 marker',
     'scoreboard objectives add mw_px dummy',
@@ -106,7 +121,6 @@ _init = [
    'scoreboard objectives add mw_kill minecraft.custom:minecraft.player_kills',
    'scoreboard objectives add mw_kill_prev dummy',
    'scoreboard objectives add mw_streak dummy',
-   'scoreboard objectives add mw_shop dummy',
    '# 投票：0 未投 / 1 同意 / 2 反对（每发起一次投票全员归零）',
    'scoreboard objectives add mw_vote dummy',
    '# 团队点数（红 #pt_r / 蓝 #pt_b）：据点按档位每秒增长，商店消费',
@@ -1112,7 +1126,6 @@ fn('start/go',
    'scoreboard players set 本局时长 mw_status 0',
    'scoreboard players set #pt_r mw_state 0',
    'scoreboard players set #pt_b mw_state 0',
-   'scoreboard players set @a mw_shop 0',
    'function %s:state/save' % NS,
    'execute as @e[tag=mw.point] run scoreboard players set @s mw_prog 0',
    'function %s:game/hud' % NS,
@@ -1143,7 +1156,6 @@ fn('stop',
    'execute if score #stok mw_state matches 1 run scoreboard players set #solostage mw_state 0',
    '# 清掉连杀与告警冷却，下一局从干净状态开始',
    'execute if score #stok mw_state matches 1 run scoreboard players set @a mw_streak 0',
-   'execute if score #stok mw_state matches 1 run scoreboard players set @a mw_shop 0',
    'execute if score #stok mw_state matches 1 run scoreboard players set #ar mw_state 0',
    'execute if score #stok mw_state matches 1 run scoreboard players set #ar2 mw_state 0',
    'execute if score #stok mw_state matches 1 run scoreboard players set #br mw_state 0',
@@ -1219,7 +1231,6 @@ fn('round/reset',
    'execute if score #rstok mw_state matches 1 run tag @a remove mw.vote_owner',
    'execute if score #rstok mw_state matches 1 run scoreboard players set #pt_r mw_state 0',
    'execute if score #rstok mw_state matches 1 run scoreboard players set #pt_b mw_state 0',
-   'execute if score #rstok mw_state matches 1 run scoreboard players set @a mw_shop 0',
    'execute if score #rstok mw_state matches 1 run scoreboard players set #solostage mw_state 0',
    'execute if score #rstok mw_state matches 1 run scoreboard players set #ar mw_state 0',
    'execute if score #rstok mw_state matches 1 run scoreboard players set #ar2 mw_state 0',
@@ -2088,54 +2099,6 @@ fn('shop/points',
 
 
 
-def _nav(_page):
-    L1, L2 = [], []
-    for _p in range(1, PAGES + 1):
-        _c = 'gold' if _p == _page else 'gray'
-        _pgname = SHOP_PAGES[_p]
-        _cell = '{"text":" [%d] ","color":"%s","clickEvent":{"action":"run_command","value":"/trigger mw_menu set %d"},"hoverEvent":{"action":"show_text","value":"%s"}}' % (
-            _p, _c, FIRST_PAGE_TRIG + _p - 1, _pgname)
-        (L1 if _p <= 7 else L2).append(_cell)
-    L2.append('{"text":"  [ \\u8fd4\\u56de ]","color":"white","clickEvent":{"action":"run_command","value":"/trigger mw_menu set %d"}}' % CLOSE_TRIG)
-    return L1, L2
-
-
-def _page(_n):
-    out = ['scoreboard players set @s mw_shop %d' % _n,
-           'tellraw @s [{"text":""}]',
-           'tellraw @s [{"text":"     \\u57fa\\u5730\\u5546\\u5e97 \\u00b7 %s","color":"gold","bold":true}]' % SHOP_PAGES[_n],
-           'tellraw @s [{"text":"  \\u56e2\\u961f\\u70b9\\u6570\\uff1a\\u7ea2 ","color":"gray"},{"score":{"name":"#pt_r","objective":"mw_state"},"color":"red"},{"text":"    \\u84dd ","color":"gray"},{"score":{"name":"#pt_b","objective":"mw_state"},"color":"blue"}]',
-           'tellraw @s [{"text":"  \\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500","color":"dark_gray"}]']
-    for _i, (pg, lb, pr, kd, pl, cn) in IDX.items():
-        if pg != _n:
-            continue
-        _rb = 'tellraw @s [{"text":"   [ %s ]","color":"aqua","clickEvent":{"action":"run_command","value":"/trigger mw_menu set %d"},"hoverEvent":{"action":"show_text","value":"\u82b1\u8d39 %d \u70b9"}},{"text":"  %d \u70b9","color":"yellow"}' % (lb, BUY_BASE + _i, pr, pr)
-        _rb += ']'
-        out.append(_rb)
-    L1, L2 = _nav(_n)
-    out.append('tellraw @s [{"text":"  \\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500","color":"dark_gray"}]')
-    out.append('tellraw @s [{"text":"  "},%s]' % ','.join(L1))
-    out.append('tellraw @s [{"text":"  "},%s]' % ','.join(L2))
-    out.append('tellraw @s [{"text":"  "}]')
-    out.append('tellraw @s [{"text":"  \\u70b9\\u6570\\u6765\\u81ea\\u636e\\u70b9\\uff1a\\u5360\\u4f4f\\u8d8a\\u9760\\u8fd1\\u4e2d\\u5fc3\\u7684\\u636e\\u70b9\\uff0c\\u6bcf\\u79d2\\u7ed9\\u7684\\u70b9\\u6570\\u8d8a\\u591a","color":"dark_gray"}]')
-    return out
-
-
-for _n in range(1, PAGES + 1):
-    fn('shop/p%d' % _n, *_page(_n))
-
-_dl = []
-for _n in range(1, PAGES + 1):
-    _dl.append('execute if score @s mw_shop matches %d run function %s:shop/p%d' % (_n, NS, _n))
-fn('shop/draw', *_dl)
-
-_ol = ['# 40..54 = 打开第 1..15 页（55 = 返回）', 'scoreboard players set @s mw_shop 0']
-for _n in range(1, PAGES + 1):
-    _ol.append('execute if score @s mw_menu matches %d run scoreboard players set @s mw_shop %d' % (FIRST_PAGE_TRIG + _n - 1, _n))
-_ol.append('function %s:shop/draw' % NS)
-fn('shop/open', *_ol)
-
-
 fn('help',
    'tellraw @s [{"text":"\u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2557","color":"dark_gray"}]',
    'tellraw @s [{"text":"       \u73b0\u4ee3\u6218\u4e89\uff1a\u6218\u5c40\u7cfb\u7edf","color":"gold","bold":true}]',
@@ -2266,25 +2229,6 @@ fn('menu/admin/tag',
    'tag @s add mw.admin',
    )
 
-fn('menu/admin',
-   'function %s:menu/admin/tag' % NS,
-   'scoreboard players enable @s mw_menu',
-   *_HEAD,
-   *_JOIN,
-   'tellraw @s [{"text":"【战局】","color":"yellow"},{"text":"  点一下就跑，不用记指令","color":"gray"}]',
-   'tellraw @s [{"text":"   [ 开始战局 ]","color":"green","bold":true,"clickEvent":{"action":"run_command","value":"/trigger mw_menu set 3"},"hoverEvent":{"action":"show_text","value":"切生存/清背包/发物资/传送/关OP"}},{"text":"   "},{"text":"[ 中止战局 ]","color":"gray","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 4"},"hoverEvent":{"action":"show_text","value":"发起投票：过半同意 + 房主同意才中止"}},{"text":"   "},{"text":"[ 重置据点 ]","color":"aqua","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 5"},"hoverEvent":{"action":"show_text","value":"所有据点归零为中立"}}]',
-   'tellraw @s [{"text":"【布景】","color":"yellow"},{"text":"  先站到位置上，再点对应按钮","color":"gray"}]',
-   'tellraw @s [{"text":"   [ 设红方水晶 ]","color":"red","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 7"},"hoverEvent":{"action":"show_text","value":"在你脚下生成红方水晶与出生点"}},{"text":"   "},{"text":"[ 设蓝方水晶 ]","color":"blue","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 8"},"hoverEvent":{"action":"show_text","value":"在你脚下生成蓝方水晶与出生点"}}]',
-   'tellraw @s [{"text":"   [ 自动布点 ]","color":"light_purple","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 6"},"hoverEvent":{"action":"show_text","value":"在两座水晶之间自动生成据点"}},{"text":"   "},{"text":"[ 手动补点 ]","color":"light_purple","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 12"},"hoverEvent":{"action":"show_text","value":"在你脚下额外补一个据点"}},{"text":"   "},{"text":"[ 清空据点 ]","color":"dark_red","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 10"},"hoverEvent":{"action":"show_text","value":"删除所有据点及其平台"}}]',
-   'tellraw @s [{"text":"【规则】","color":"yellow"}]',
-   'tellraw @s [{"text":"   [ 战线闸门 开/关 ]","color":"gold","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 9"},"hoverEvent":{"action":"show_text","value":"开启后必须按编号顺序推进"}},{"text":"   "},{"text":"[ 玩法说明 ]","color":"white","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 11"},"hoverEvent":{"action":"show_text","value":"查看规则与流程"}}]',
-   'tellraw @s [{"text":"【诊断】","color":"yellow"},{"text":"  布点卡住或没反应时点这个","color":"gray"}]',
-   'tellraw @s [{"text":"   [ 布点诊断 ]","color":"light_purple","clickEvent":{"action":"run_command","value":"/trigger mw_menu set 15"},"hoverEvent":{"action":"show_text","value":"把水晶坐标与建造进度打到聊天栏"}}]',
-   'tellraw @s [{"text":"  ─────────────────────","color":"dark_gray"}]',
-   'tellraw @s [{"text":"  （本页是进阶工具：重置据点 / 补点 / 清空 / 闸门 / 诊断。","color":"dark_gray"}]',
-   'tellraw @s [{"text":"    正常开局用玩家页就够：设水晶 → 生成据点 → 开始战局）","color":"dark_gray"}]',
-   )
-
 # 首次进服：打标签 + 解锁 trigger + 弹玩家菜单
 fn('menu/welcome',
    'tag @s add mw.seen',
@@ -2327,11 +2271,9 @@ fn('menu/handle',
    'execute if entity @s[tag=mw.admin] if score @s mw_menu matches 12 run function %s:point/add' % NS,
    'execute if entity @s[tag=mw.admin] if score @s mw_menu matches 15 run function %s:debug' % NS,
    '# 复位 trigger 并重新解锁（trigger 用一次就会自动上锁）',
-   '# --- 基地商店：39=查点数，40..54=打开第 1..15 页，55=返回，1000+=购买 ---',
+   '# --- 基地商店：39=查点数，1000+=购买（渲染由 GUI 负责，聊天版已移除）---',
    '# 回收（38 / 2000+）已搬到模组的 /mw sell 与 /mw sellall，数据包不再参与',
    'execute if score @s mw_menu matches 39 run function %s:shop/points' % NS,
-   'execute if score @s mw_menu matches %d..%d run function %s:shop/open' % (FIRST_PAGE_TRIG, FIRST_PAGE_TRIG + PAGES - 1, NS),
-   'execute if score @s mw_menu matches %d run scoreboard players set @s mw_shop 0' % CLOSE_TRIG,
    'execute if score @s mw_menu matches %d..%d run function %s:shop/route' % (BUY_BASE, SELL_ONE_BASE - 1, NS),
    '# 27/28/29 = 投票按钮：只投票，不重绘菜单（否则每人点一下都刷一屏）',
    'execute if score @s mw_menu matches 27 run function %s:vote/yes' % NS,
@@ -2470,6 +2412,16 @@ if os.path.isdir(os.path.dirname(UI_RES)):
     os.makedirs(_UI_ASSETS, exist_ok=True)
     shutil.copy2(os.path.join(HERE, 'shop.json'),
                  os.path.join(_UI_ASSETS, 'shop.json'))
+    # pack.mcmeta 里的数据包版本号也由这一处决定（Gradle 不会 expand 它）
+    _pm = os.path.join(UI_RES, 'pack.mcmeta')
+    if os.path.isfile(_pm):
+        with io.open(_pm, 'r', encoding='utf-8') as _fh:
+            _pmj = json.load(_fh)
+        _pmj['pack']['description'] = (
+            '\u5353\u8d8a\u524d\u7ebf \u6218\u5c40GUI \u5185\u5d4c\u6570\u636e\u5305'
+            '\uff08\u73b0\u4ee3\u5316\u6218\u5c40 %s\uff09' % DP_VER)
+        with io.open(_pm, 'w', encoding='utf-8', newline='\n') as _fh:
+            _fh.write(json.dumps(_pmj, ensure_ascii=False, indent=2) + '\n')
     print('synced to mwui: %s' % UI_DATA)
 
 # 10. 打包

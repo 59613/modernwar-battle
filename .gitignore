@@ -5,6 +5,7 @@
 !/.gitignore
 !/README.md
 !/LICENSE
+!/versions.properties
 !/mcbuild/
 !/mwui/
 
@@ -78,6 +79,8 @@ mcbuild/*
 !mcbuild/verify_sem.py
 !mcbuild/shop_prices.json
 !mcbuild/rebuild.bat
+!mcbuild/build_all.bat
+!mcbuild/build_all.sh
 !mcbuild/*.md
 
 # ---- mwui 的 python 辅助脚本不跟踪（构建用 gradle）----

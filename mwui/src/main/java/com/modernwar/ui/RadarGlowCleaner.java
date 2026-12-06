@@ -97,12 +97,29 @@ public final class RadarGlowCleaner {
         }
         ServerChunkCache cache = level.getChunkSource();
         ChunkPos center = new ChunkPos(p.blockPosition());
-        int radius = (GLOW_RANGE >> 4) + 1;          // 64 格 = 4 区块，多留 1 个余量
+        // 半径 64 格以内才可能命中，折算成区块就是 -4..4；多扫的那一圈（±5）
+        // 整块都在 80 格以外，按 AABB 求交直接剪掉，121 个 chunk 降到 81 个。
+        int radius = GLOW_RANGE >> 4;
         double limit = (double) GLOW_RANGE * GLOW_RANGE;
+        int px = p.getBlockX(), pz = p.getBlockZ();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
-                LevelChunk chunk = cache.getChunkNow(center.x + dx, center.z + dz);
+                // 区块方块范围 [minX, maxX] × [minZ, maxZ]，到玩家点最近距离的平方
+                int cx = center.x + dx, cz = center.z + dz;
+                int minX = cx << 4, maxX = minX + 15;
+                int minZ = cz << 4, maxZ = minZ + 15;
+                double ndx = px < minX ? (minX - px) : (px > maxX ? (px - maxX) : 0);
+                double ndz = pz < minZ ? (minZ - pz) : (pz > maxZ ? (pz - maxZ) : 0);
+                if (ndx * ndx + ndz * ndz > limit) {
+                    continue;
+                }
+                LevelChunk chunk = cache.getChunkNow(cx, cz);
                 if (chunk == null) {
+                    continue;
+                }
+                // 空 chunk 直接跳过：基地里箱子/机器密集时一个 chunk 可能上百个
+                // BlockEntity，逐个 instanceof 是这条路径真正的开销。
+                if (chunk.getBlockEntities().isEmpty()) {
                     continue;
                 }
                 for (var be : chunk.getBlockEntities().values()) {

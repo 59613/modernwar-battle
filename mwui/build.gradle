@@ -6,7 +6,17 @@ plugins {
     id 'maven-publish'
 }
 
-version = "0.3.6"
+// 版本号唯一事实源：仓库根目录的 versions.properties（与 mcbuild/build_mod.py 共用）。
+// 想改版本只改那一处，build_all 会把 datapack= 与 mod= 一起带过来。
+def _versionsFile = rootProject.file('../versions.properties')
+if (!_versionsFile.exists()) {
+    throw new GradleException("找不到 ${_versionsFile}（版本号唯一事实源）")
+}
+def _versions = new Properties()
+_versionsFile.withInputStream { _versions.load(it) }
+ext.mod_version = _versions.getProperty('mod').trim()
+
+version = mod_version
 group = "com.modernwar.ui"
 archivesBaseName = "modernwarui"
 

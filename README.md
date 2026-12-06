@@ -29,19 +29,37 @@
 - **Python 3.8+**（生成器只用标准库）
 - **卓越前线的 jar** 放到 `mwui/libs-superbwarfare.jar`（编译期只用来引用类型，**不会**被打包进产物）
 
-### 两条命令
+### 一条命令
 
 ```bash
-# 1) 生成数据包，并同步进模组的 resources 目录
-python mcbuild/build_mod.py
-
-# 2) 构建模组
-cd mwui && ./gradlew build
+mcbuild/build_all.bat     # Windows
+./mcbuild/build_all.sh    # bash
 ```
+
+依次做四件事：生成数据包 → 结构校验 → 语义检查（能否被 1.20.1 解析）→ Gradle 构建模组。
 
 产物：`mwui/build/libs/modernwarui-<version>.jar`，直接扔进 `mods/`。
 
+也可以单独跑：
+
+```bash
+python mcbuild/build_mod.py     # 生成 + 同步进 mwui/src/main/resources
+python mcbuild/verify_mod.py    # 文件数 / JSON / 函数引用 / 指令白名单 / 物品 id
+python mcbuild/verify_sem.py    # 粒子名、forceload 参数、data modify 路径等解析级错误
+```
+
 `build_mod.py` 每次都会 `rmtree` 重建 `mcbuild/mw/` 与 `mwui/src/main/resources/data/`，**不要手改这两个目录**，改生成器。
+
+### 改版本号
+
+只改仓库根目录的 `versions.properties`：
+
+```properties
+datapack=0.9.9.47
+mod=0.3.7
+```
+
+生成器、校验脚本、`build.gradle`、`pack.mcmeta` 都从这里读。
 
 ### 卓越前线 jar 的路径
 

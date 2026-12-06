@@ -3,7 +3,17 @@ import os, io, json, re, zipfile, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, 'mw', 'root')
-jar = os.path.join(HERE, '现代战争战局_modernwar-0.9.9.46.jar')
+def _dp_ver():
+    p = os.path.join(os.path.dirname(HERE), 'versions.properties')
+    for line in io.open(p, encoding='utf-8'):
+        line = line.strip()
+        if line.startswith('datapack'):
+            return line.split('=', 1)[1].strip()
+    raise SystemExit('versions.properties: missing datapack=')
+
+
+DP_VER = _dp_ver()
+jar = os.path.join(HERE, '现代战争战局_modernwar-%s.jar' % DP_VER)
 
 print('=== 1. jar contents ===')
 with zipfile.ZipFile(jar) as z:
