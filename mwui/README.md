@@ -347,7 +347,7 @@ export GRADLE_USER_HOME="$PWD/.gradle-home"
 cd mwui && ./gradlew.bat build --offline --console=plain
 ```
 
-产物 `mwui/build/libs/modernwarui-0.3.3.jar`。
+产物 `mwui/build/libs/modernwarui-0.3.6.jar`。
 
 **`GRADLE_USER_HOME` 必须指向工作区内的目录**（不要用默认的 `~/.gradle`），否则 ForgeGradle 的 AccessTransformer 可能在受限环境下因为只读文件系统崩掉（`ReadOnlyFileSystemException`）。
 
