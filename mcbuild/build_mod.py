@@ -10,7 +10,7 @@ import io, os, json, shutil, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, 'mw', 'root')
 NS   = 'modernwar'
-OUT  = os.path.join(HERE, '现代战争战局_modernwar-0.9.9.45.jar')
+OUT  = os.path.join(HERE, '现代战争战局_modernwar-0.9.9.46.jar')
 
 PROTECT = 120     # 占领后保护期（秒），期内任何一方都夺不走
 CAPTURE = 45      # 单方持续控制多少秒判定占领
@@ -59,14 +59,14 @@ _mods_toml = (
     '\n'
     '[[mods]]\n'
     'modId="modernwar"\n'
-    'version="0.9.9.45"\n'
+    'version="0.9.9.46"\n'
     'displayName="现代战争：战局系统"\n'
     "description='''\n" + _desc + "\n'''\n"
 )
 w('META-INF/mods.toml', _mods_toml)
 
 w('pack.mcmeta', json.dumps({"pack": {"pack_format": 15,
-                                      "description": "现代战争战局系统 modernwar 0.9.9.45"}},
+                                      "description": "现代战争战局系统 modernwar 0.9.9.46"}},
                             ensure_ascii=False, indent=2) + '\n')
 
 wj('data/minecraft/tags/functions/load.json', {"replace": False, "values": ["%s:load" % NS]})
@@ -290,6 +290,9 @@ fn('tick',
    'execute if score #q20 mw_tick matches 20.. run scoreboard players set #q20 mw_tick 0',
    '# 不再先 if entity 再 kill（同一个 80 项标签选择器评估两次）；没命中时 kill 本身就是空操作',
    'execute if score #q20 mw_tick matches 0 in minecraft:overworld run function %s:mob/purge' % NS,
+   '# 布点任务（#bi 1..5 / #solostage 1）在跑时必须留着探测村民，'
+   '# 其余时间它们是纯粹的垃圾，每秒清一次',
+   'execute if score #q20 mw_tick matches 0 if score #bi mw_state matches 0 unless score #solostage mw_state matches 1 run function %s:mob/purge/probe' % NS,
    '# 战局已经结束/中止，但还有人卡在复活锁定里（读秒在 game/second，它只在 #game==1 时跑）：这里兜底解锁并补发',
    'execute if score #q20 mw_tick matches 0 unless score #game mw_state matches 1 as @a[tag=mw.resp] run function %s:death/unlock' % NS,
    '# 有投票在进行时，每秒结算一次（只在 #vt 1.. 时进函数，平时一条选择器开销）',
@@ -444,10 +447,14 @@ fn('crystal/solo_build',
    '# 红方锚点：就放在玩家脚底（这个位置一定在地面上）',
    'execute unless entity @e[tag=mw.anchor1] at @e[tag=mw.base,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["mw.anchor1"],PersistenceRequired:1b}',
    '# 蓝方锚点：+300 格外的地形高度未知，先召村民贴地再取位置（spreadplayers 对 marker 不可靠）',
-   'execute unless entity @e[tag=mw.anchor2] at @e[tag=mw.base,limit=1] run summon minecraft:villager ~300 ~ ~ {Tags:["mw.solo_npc"],NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b}',
-   'execute at @e[tag=mw.base,limit=1] positioned ~300 ~ ~ run spreadplayers ~ ~ 1.0 8.0 false @e[tag=mw.solo_npc]',
-   'execute at @e[tag=mw.solo_npc,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["mw.anchor2"],PersistenceRequired:1b}',
-   'kill @e[tag=mw.solo_npc]',
+   '# 每秒只试一次，且每次先清掉上一次遗留的探测村民。',
+   '# 原来每 tick 都召一只：目标区块还没加载时 @e 选不中它们，kill 全部落空，',
+   '# 一秒能堆 20 只，等玩家走到蓝方基地把区块加载出来，就变成一堆不动的村民。',
+   'execute unless entity @e[tag=mw.anchor2] if score #q20 mw_tick matches 0 run kill @e[type=minecraft:villager,tag=mw.solo_npc]',
+   'execute unless entity @e[tag=mw.anchor2] if score #q20 mw_tick matches 0 at @e[tag=mw.base,limit=1] run summon minecraft:villager ~300 ~ ~ {Tags:["mw.solo_npc"],NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b}',
+   'execute unless entity @e[tag=mw.anchor2] if score #q20 mw_tick matches 0 at @e[tag=mw.base,limit=1] positioned ~300 ~ ~ run spreadplayers ~ ~ 1.0 8.0 false @e[tag=mw.solo_npc]',
+   'execute unless entity @e[tag=mw.anchor2] if score #q20 mw_tick matches 0 at @e[tag=mw.solo_npc,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["mw.anchor2"],PersistenceRequired:1b}',
+   'execute unless entity @e[tag=mw.anchor2] if score #q20 mw_tick matches 0 run kill @e[tag=mw.solo_npc]',
    'execute if entity @e[tag=mw.anchor1] if entity @e[tag=mw.anchor2] run function %s:crystal/solo_do' % NS,
    )
 
@@ -619,6 +626,7 @@ for i in range(1, POINTS + 1):
     # ---- 单点建造：所有铺塔指令都在这里，只有区块确认加载后才调用 ----
     _b = [
         '# 召一只无 AI 的探测村民，两次 spreadplayers 保证它落到地面上而不是半空',
+        'kill @e[type=minecraft:villager,tag=mw.land%d]' % i,
         'execute at @e[tag=mw.c%d,limit=1] run summon minecraft:villager ~ ~ ~ {Tags:["mw.land","mw.land%d"],NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b}' % (i, i),
         'execute at @e[tag=mw.land%d,limit=1] run spreadplayers ~ ~ 2.0 %d.0 false @e[tag=mw.land%d]' % (i, JITTER, i),
         'execute at @e[tag=mw.land%d,limit=1] run spreadplayers ~ ~ 0.0 1.0 false @e[tag=mw.land%d]' % (i, i),
@@ -1680,6 +1688,15 @@ wj('data/modernwar/tags/entity_types/mob.json', {
 
 fn('mob/purge',
    'kill @e[type=#modernwar:mob,tag=!mw.keep,tag=!mw.land,tag=!mw.solo_npc]',
+   )
+
+fn('mob/purge/probe',
+   '# 探测村民（mw.land / mw.solo_npc）为了建塔必须豁免常规清理，',
+   '# 但如果召唤时目标区块还没加载，@e 选不中它，后面那条 kill 就会落空，',
+   '# 村民于是带着豁免标签永远留在世界里（表现为基地旁一堆不动的村民）。',
+   '# 这里在「没有任何布点任务在跑」的时候补一刀，把漏网的清干净。',
+   'kill @e[type=minecraft:villager,tag=mw.land]',
+   'kill @e[type=minecraft:villager,tag=mw.solo_npc]',
    )
 
 fn('win/red',

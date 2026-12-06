@@ -3,7 +3,7 @@ import os, io, json, re, zipfile, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, 'mw', 'root')
-jar = os.path.join(HERE, '现代战争战局_modernwar-0.9.9.45.jar')
+jar = os.path.join(HERE, '现代战争战局_modernwar-0.9.9.46.jar')
 
 print('=== 1. jar contents ===')
 with zipfile.ZipFile(jar) as z:

@@ -6,7 +6,7 @@ plugins {
     id 'maven-publish'
 }
 
-version = "0.3.5"
+version = "0.3.6"
 group = "com.modernwar.ui"
 archivesBaseName = "modernwarui"
 
