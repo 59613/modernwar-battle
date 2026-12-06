@@ -341,7 +341,7 @@ A：那是 0.9.9.22 之前建的。点「管理 → 重置据点」刷回白即�
 # 四、构建（改代码时）
 
 ```bash
-export JAVA_HOME="$HOME/AppData/Roaming/.minecraft/runtime/java-runtime-beta"
+export JAVA_HOME="$HOME/AppData/Roaming/.minecraft/runtime/java-runtime-beta"  # 换成你自己的 JDK 17 路径
 export PATH="$JAVA_HOME/bin:$PATH"
 export GRADLE_USER_HOME="$PWD/.gradle-home"
 cd mwui && ./gradlew.bat build --offline --console=plain
@@ -349,7 +349,7 @@ cd mwui && ./gradlew.bat build --offline --console=plain
 
 产物 `mwui/build/libs/modernwarui-0.3.3.jar`。
 
-**`GRADLE_USER_HOME` 必须指向 `$PWD/.gradle-home`**，否则 ForgeGradle 的 AccessTransformer 会因为只读文件系统崩掉（`ReadOnlyFileSystemException`）。
+**`GRADLE_USER_HOME` 必须指向工作区内的目录**（不要用默认的 `~/.gradle`），否则 ForgeGradle 的 AccessTransformer 可能在受限环境下因为只读文件系统崩掉（`ReadOnlyFileSystemException`）。
 
 数据包侧的源码是 `mcbuild/build_mod.py`，它每次构建会：
 1. 重建 `mcbuild/mw/root/data/`
