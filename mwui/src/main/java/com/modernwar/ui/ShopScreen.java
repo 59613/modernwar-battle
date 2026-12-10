@@ -81,12 +81,22 @@ public class ShopScreen extends Screen {
     }
 
 
+    /**
+     * 左侧分类栏最多画 15 行 —— 与 {@code ShopLayout.sideColHeight} 同一口径。
+     *
+     * <p>旧版三处口径不一致（一处 min(15)、两处没有上限），
+     * 一旦商品页超过 15 页，按钮列表会比背景多出一截、冲出边框。
+     */
+    private static int pageCap() {
+        return Math.min(15, Math.max(1, ShopData.pageCount()));
+    }
+
     @Override
     protected void init() {
         ShopData.ensureLoaded();
         lay = ShopLayout.compute(this.width, this.height, ShopData.pageCount());
 
-        int count = Math.max(1, ShopData.pageCount());
+        int count = pageCap();
         if (!ShopData.isLoaded()) {
             count = 1;
         }
@@ -190,7 +200,7 @@ public class ShopScreen extends Screen {
 
         // 左侧导航底
         int sTop = lay.sideTop();
-        int sH = Math.min(15, ShopData.pageCount()) * (lay.sideH + ShopLayout.SIDE_GAP);
+        int sH = pageCap() * (lay.sideH + ShopLayout.SIDE_GAP);
         g.fill(L + lay.pad - 1, sTop - 3, L + lay.pad + lay.sideW + 1, sTop + sH, C_SIDE_BG);
 
         // 商品网格
@@ -315,7 +325,7 @@ public class ShopScreen extends Screen {
     private Component sidebarTip(int mx, int my) {
         int L = lay.left() + lay.pad;
         int t = lay.sideTop();
-        int count = ShopData.pageCount();
+        int count = pageCap();
         for (int i = 1; i <= count; i++) {
             int y = t + (i - 1) * (lay.sideH + ShopLayout.SIDE_GAP);
             if (mx >= L && mx < L + lay.sideW && my >= y && my < y + lay.sideH) {
@@ -452,6 +462,12 @@ public class ShopScreen extends Screen {
             if (it != null) {
                 if (button == 0) {
                     act(ShopData.buyBase() + it.idx);
+                } else if (!it.sellable) {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc.player != null) {
+                        mc.player.displayClientMessage(
+                                Component.literal("「" + it.label + "」不能回收"), true);
+                    }
                 } else if (sellValue(it) >= 1) {
                     sellAct(it.idx);
                 } else {
@@ -520,7 +536,6 @@ public class ShopScreen extends Screen {
     /** 发触发号，界面保持打开（可以连续买）。 */
     private void act(int trigger) {
         Minecraft mc = Minecraft.getInstance();
-        PanelChatFilter.arm(trigger);
         if (mc.player != null && mc.player.connection != null) {
             mc.player.connection.sendCommand("trigger mw_menu set " + trigger);
         }

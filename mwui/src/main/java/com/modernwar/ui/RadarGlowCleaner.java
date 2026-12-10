@@ -158,6 +158,10 @@ public final class RadarGlowCleaner {
             Team other = ownerPlayer.getTeam();
             return other != null && other.getName().equals(mine.getName());
         }
-        return false;
+        // 主人离线（或换维度走了）时查不到他的队伍 —— 这里必须保守判「同阵营」，
+        // 因为返回 false 的后果是<b>把这块雷达的描边当敌方标记清掉</b>：
+        // 队友离线留下的雷达会让自己的队伍在地图上变成一片看不见的盲区。
+        // 宁可少清一个敌雷达，也不能把队友的阵地抹掉。
+        return true;
     }
 }

@@ -55,8 +55,8 @@ python mcbuild/verify_sem.py    # 粒子名、forceload 参数、data modify 路
 只改仓库根目录的 `versions.properties`：
 
 ```properties
-datapack=0.9.9.47
-mod=0.3.7
+datapack=0.9.9.48
+mod=0.3.8
 ```
 
 生成器、校验脚本、`build.gradle`、`pack.mcmeta` 都从这里读。

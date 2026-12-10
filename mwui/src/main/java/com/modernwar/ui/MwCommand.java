@@ -39,6 +39,9 @@ public final class MwCommand {
         CommandDispatcher<CommandSourceStack> d = event.getDispatcher();
 
         d.register(Commands.literal("mw")
+                // 只允许玩家执行：控制台/命令方块没有背包也没有队伍，
+                // 放进来只会让 payTeam 拿不到队伍而走默认红方。
+                .requires(s -> s.getEntity() instanceof ServerPlayer)
                 // /mw sell <idx>  —— 回收一件（按商品序号，只动主背包）
                 .then(Commands.literal("sell")
                         .then(Commands.argument("idx", IntegerArgumentType.integer(1))
@@ -65,10 +68,9 @@ public final class MwCommand {
     // ------------------------------------------------------------------ 权限
 
     /**
-     * 管理员判定。三条任一成立即可：
+     * 管理员判定。两条任一成立即可：
      *   1) OP 权限等级 ≥ 2（专用服务器 ops.json、单人房主开作弊）；
-     *   2) 时区里的 {@code mw.admin} 标签（数据包旧路径兼容）；
-     *   3) 记分板 {@code mw_menu} 里已经点过管理页（GUI 路径）。
+     *   2) 玩家身上的 {@code mw.admin} 标签（由 {@code /mw admin} 或数据包 {@code menu/admin/tag} 打上）。
      */
     public static boolean isAdmin(ServerPlayer p) {
         if (p.hasPermissions(2)) {
@@ -162,9 +164,16 @@ public final class MwCommand {
             p.sendSystemMessage(Component.literal("§c「" + it.label + "」不能回收。"));
             return 0;
         }
+        // 先验队伍再动物品：没选边的人卖东西只会白扣，一个点都进不了自己账上
+        if (teamKey(p) == null) {
+            p.sendSystemMessage(Component.literal(
+                    "§c你还没选边（红方/蓝方），回收不给点数。先点面板上的【加入红方/加入蓝方】。"));
+            return 0;
+        }
         int gained = sellStack(p, it, true);
         if (gained <= 0) {
-            p.sendSystemMessage(Component.literal("§7背包里没有「" + it.label + "」。"));
+            p.sendSystemMessage(Component.literal(
+                    "§7背包里没有「" + it.label + "」，或这件东西单件不足 1 点。"));
             return 0;
         }
         payTeam(p, gained);
@@ -177,6 +186,13 @@ public final class MwCommand {
     private static int sellAll(CommandContext<CommandSourceStack> ctx) {
         ServerPlayer p = ctx.getSource().getPlayer();
         if (p == null) {
+            return 0;
+        }
+        // 队伍校验必须在循环之前：sellAll 是边遍历边清背包的，
+        // 等收完再发现没选边就晚了，东西已经没了。
+        if (teamKey(p) == null) {
+            p.sendSystemMessage(Component.literal(
+                    "§c你还没选边（红方/蓝方），回收不给点数。先点面板上的【加入红方/加入蓝方】。"));
             return 0;
         }
         int total = 0;
@@ -215,6 +231,9 @@ public final class MwCommand {
      */
     private static int sellStack(ServerPlayer p, ShopData.Item it, boolean onlyOne) {
         var inv = p.getInventory();
+        // 先数、先算钱，确认真的值钱才动手扣 —— 旧写法是「先扣物品再 max(1, v)」，
+        // 于是单件理论价不足 1 点的东西（弹药、圆石、木板）也能拿到 1 点，
+        // 挖一块圆石换 1 点等于零成本刷点，还是正常回收价的 2.3 倍。
         int found = 0;
         for (int i = 0; i < inv.items.size(); i++) {
             ItemStack s = inv.items.get(i);
@@ -222,26 +241,46 @@ public final class MwCommand {
                 continue;
             }
             if (onlyOne) {
+                found = 1;
+                break;
+            }
+            found += s.getCount();
+        }
+        if (found <= 0) {
+            return 0;
+        }
+        // 与客户端 ShopScreen.sellValue 逐字一致，否则 GUI 显示「能卖」而服务端扣不下来
+        long v = (long) it.price * found * ShopData.sellRatioNum()
+                / ((long) ShopData.sellRatioDen() * Math.max(1, it.count));
+        if (v <= 0) {
+            // 一件都换不到 1 点：不扣物品，也不给点
+            return 0;
+        }
+        int taken = 0;
+        for (int i = 0; i < inv.items.size() && taken < found; i++) {
+            ItemStack s = inv.items.get(i);
+            if (s.isEmpty() || !matches(s, it)) {
+                continue;
+            }
+            int c = s.getCount();
+            if (onlyOne) {
                 // 右键是「卖掉 1 个」，不是「把这一堆全卖光」。
                 s.shrink(1);
                 if (s.isEmpty()) {
                     inv.items.set(i, ItemStack.EMPTY);
                 }
-                found = 1;
+                taken = 1;
                 break;
             }
-            found += s.getCount();
+            taken += c;
             inv.items.set(i, ItemStack.EMPTY);
         }
-        if (found <= 0) {
+        if (taken <= 0) {
             return 0;
         }
         inv.setChanged();
         p.inventoryMenu.broadcastChanges();
-        // 与数据包同一个公式：售价 × 件数 × SELL_NUM / (SELL_DEN × 商品数量)
-        long v = (long) it.price * found * ShopData.sellRatioNum()
-                / ((long) ShopData.sellRatioDen() * Math.max(1, it.count));
-        return (int) Math.max(1, v);
+        return (int) v;
     }
 
     /** 判断背包里这一格是不是这件商品（id 相同即可，忽略 NBT 里的耐久/能量）。 */
@@ -338,17 +377,20 @@ public final class MwCommand {
         return rl == null ? null : BuiltInRegistries.ITEM.get(rl);
     }
 
-    /** 按队伍入账：红队 → #pt_r，蓝队 → #pt_b（对应存储键 ptr/ptb）。 */
-    private static void payTeam(ServerPlayer p, int amount) {
+    /**
+     * 按队伍入账：红队 → #pt_r，蓝队 → #pt_b（对应存储键 ptr/ptb）。
+     *
+     * @return false = 这个人没选边（或选了红蓝之外的白队/观战），一个点都不能给
+     */
+    private static boolean payTeam(ServerPlayer p, int amount) {
         var sb = p.getServer().overworld().getScoreboard();
         var obj = sb.getObjective("mw_state");
         if (obj == null) {
-            return;
+            return false;
         }
-        var team = p.getTeam();
-        String key = "#pt_r";
-        if (team != null && "blue".equals(team.getName())) {
-            key = "#pt_b";
+        String key = teamKey(p);
+        if (key == null) {
+            return false;
         }
         sb.getOrCreatePlayerScore(key, obj).add(amount);
         // 必须用服务端命令源：/function 需要权限等级 2，玩家关掉存档作弊后是 0 级，
@@ -356,6 +398,27 @@ public final class MwCommand {
         p.getServer().getCommands().performPrefixedCommand(
                 p.getServer().createCommandSourceStack().withSuppressedOutput(),
                 "function modernwar:state/save");
+        return true;
+    }
+
+    /**
+     * 玩家所属队伍对应的点数计分板键；null = 没选边。
+     *
+     * <p>旧写法默认落到 {@code #pt_r}，于是没选边的人回收物品时
+     * 「东西被扣光、点数进红方」，是白送对面的漏洞。
+     */
+    private static String teamKey(ServerPlayer p) {
+        var team = p.getTeam();
+        if (team == null) {
+            return null;
+        }
+        if ("red".equals(team.getName())) {
+            return "#pt_r";
+        }
+        if ("blue".equals(team.getName())) {
+            return "#pt_b";
+        }
+        return null;
     }
 
     private static java.util.List<ShopData.Page> allPages() {

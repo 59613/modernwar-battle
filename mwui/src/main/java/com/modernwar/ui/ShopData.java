@@ -5,10 +5,6 @@ import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.TagParser;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -288,43 +284,4 @@ public final class ShopData {
         }
     }
 
-    // ------------------------------------------------------------------ 图标
-
-    /**
-     * 把商品 id 解析成可用于渲染的物品栈。
-     * 商品 id 可能带 SNBT（如 {@code c4_bomb{Control:1b}}）也可能省略命名空间。
-     */
-    public static ItemStack iconFor(Item it) {
-        String raw = it.id;
-        String nbtPart = null;
-        int brace = raw.indexOf('{');
-        if (brace >= 0) {
-            nbtPart = raw.substring(brace);
-            raw = raw.substring(0, brace);
-        }
-        if (!raw.contains(":")) {
-            raw = "superbwarfare:" + raw;
-        }
-        ResourceLocation rl = ResourceLocation.tryParse(raw);
-        ItemStack stack = ItemStack.EMPTY;
-        if (rl != null) {
-            var item = BuiltInRegistries.ITEM.get(rl);
-            if (item != null && item != Items.AIR) {
-                stack = new ItemStack(item, Math.max(1, it.count));
-            }
-        }
-        if (stack.isEmpty()) {
-            stack = new ItemStack(it.isVehicle() ? Items.MINECART : Items.BARRIER,
-                    Math.max(1, it.count));
-        }
-        if (nbtPart != null && !nbtPart.isEmpty()) {
-            try {
-                var tag = TagParser.parseTag(nbtPart);
-                stack.setTag(tag);
-            } catch (Exception ignored) {
-                // NBT 写坏了就当没有
-            }
-        }
-        return stack;
-    }
 }

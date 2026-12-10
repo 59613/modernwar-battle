@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.Score;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.Team;
 
@@ -60,6 +61,8 @@ public class WarPanelScreen extends Screen {
     private int headerH = 64;
 
     private int tab = TAB_MAIN;
+    /** 本局是否已经给服务端发过 /mw admin，避免来回切页重复发。 */
+    private boolean adminSent = false;
     private final List<Integer> secY = new ArrayList<>();
     private final List<String> secTxt = new ArrayList<>();
 
@@ -180,13 +183,13 @@ public class WarPanelScreen extends Screen {
         int r = left + btnW + gap;
 
         y = group(left, y, "① 选边（随时可改）");
-        add(l, y, "加入红方", 1);
-        add(r, y, "加入蓝方", 2);
+        add(l, y, "加入红方", 1, false);
+        add(r, y, "加入蓝方", 2, false);
         y += btnH + groupGap;
 
         y = group(left, y, "② 布置基地（双方各设各的，不用告诉对方）");
-        add(l, y, "设置我方水晶", 21);
-        add(r, y, "生成据点", 24);
+        add(l, y, "设置我方水晶", 21, false);
+        add(r, y, "生成据点", 24, false);
         y += btnH + groupGap;
 
         y = group(left, y, "③ 开局");
@@ -244,7 +247,11 @@ public class WarPanelScreen extends Screen {
         // 管理页的按钮要服务端给 mw.admin 标签。以前只能发 trigger 16 让数据包
         // 走 menu/admin，会往聊天栏刷一整页文字；现在直接用服务端命令 /mw admin，
         // 只加标签，一个字都不打。
-        if (t == TAB_ADMIN) {
+        //
+        // 一局只发一次：每次从【常用】切回【管理】都发一条命令是多余的网络往返，
+        // 而且玩家来回切页时聊天栏（开着命令回显的话）会被刷屏。
+        if (t == TAB_ADMIN && !this.adminSent) {
+            this.adminSent = true;
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null && mc.player.connection != null) {
                 mc.player.connection.sendCommand("mw admin");
@@ -252,15 +259,23 @@ public class WarPanelScreen extends Screen {
         }
     }
 
-    /** @param trigger 大于 0 发 trigger 并关界面；{@link #T_CLOSE} 关闭；{@link #T_SHOP} 开商店 */
+    /** @param trigger 大于 0 发 trigger；{@link #T_CLOSE} 关闭；{@link #T_SHOP} 开商店 */
     private void add(int x, int y, String label, int trigger) {
+        add(x, y, label, trigger, true);
+    }
+
+    /**
+     * @param close 点完是否关掉面板。选边、设水晶、生成据点这类布景动作
+     *              要连点好几下，关掉再按 J 重新打开是纯折磨，故传 false。
+     */
+    private void add(int x, int y, String label, int trigger, boolean close) {
         this.addRenderableWidget(Button.builder(Component.literal(label), b -> {
             if (trigger == T_CLOSE) {
                 this.onClose();
             } else if (trigger == T_SHOP) {
                 Minecraft.getInstance().setScreen(new ShopScreen(this.page));
             } else {
-                act(trigger);
+                act(trigger, close);
             }
         }).bounds(x, y, btnW, btnH).build());
     }
@@ -272,13 +287,14 @@ public class WarPanelScreen extends Screen {
         page = p;
     }
 
-    private void act(int trigger) {
+    private void act(int trigger, boolean close) {
         Minecraft mc = Minecraft.getInstance();
-        PanelChatFilter.arm(trigger);
         if (mc.player != null && mc.player.connection != null) {
             mc.player.connection.sendCommand("trigger mw_menu set " + trigger);
         }
-        this.onClose();
+        if (close) {
+            this.onClose();
+        }
     }
 
     @Override
@@ -357,6 +373,13 @@ public class WarPanelScreen extends Screen {
         }
     }
 
+    /**
+     * 只读取分数，没有这个假玩家就返回 0。
+     *
+     * <p>不能用 {@code getOrCreatePlayerScore(name, obj)} —— 那是<b>写</b>操作，
+     * 会往客户端记分板里凭空建出「红方点数 = 0」这样的条目。副作用是
+     * 没开局时面板一渲染就出现一排 0，且这些假条目会被后续同步逻辑当真。
+     */
     private static int score(Minecraft mc, String name) {
         if (mc.level == null) {
             return 0;
@@ -366,7 +389,12 @@ public class WarPanelScreen extends Screen {
         if (obj == null) {
             return 0;
         }
-        return sb.getOrCreatePlayerScore(name, obj).getScore();
+        for (Score sc : sb.getPlayerScores(obj)) {
+            if (sc.getOwner().equals(name)) {
+                return sc.getScore();
+            }
+        }
+        return 0;
     }
 
     @Override

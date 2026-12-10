@@ -2,9 +2,9 @@
 
 给「现代化战局」做的前端。**纯附属**：不修改卓越前线（superbwarfare）本体，也不修改数据包内容。
 
-- 当前版本：**0.3.7**
+- 当前版本：**0.3.8**
 - 依赖：Forge 1.20.1 / 47.x、Java 17
-- 数据包「现代化战局 0.9.9.47」已整包内嵌，**只需要装这一个 jar**
+- 数据包「现代化战局 0.9.9.48」已整包内嵌，**只需要装这一个 jar**
 
 ---
 
@@ -150,7 +150,7 @@
 
 **注意**：这些贴图是卓越前线自带的，本模组只按资源路径引用，不复制、不修改任何原文件。
 
-## 1.4 内嵌的数据包（0.9.9.47）都做了什么
+## 1.4 内嵌的数据包（0.9.9.48）都做了什么
 
 | 模块 | 内容 |
 |---|---|
@@ -306,9 +306,113 @@
 
 ---
 
+## 1.11 代码拆分与一键构建（0.9.9.47 / GUI 0.3.7）
+
+> 这一节对应的版本是上一版；1.12 是紧跟其后的缺陷修复版。
+
+这一版没有新玩法，只做「把该拆的拆开、把该并的并起来」。
+
+**删掉的死代码（数据包 152 → 134 文件，115 KB → 95 KB，减 17.7%）**
+
+| 删掉的 | 依据 |
+|---|---|
+| `shop/p1..p15`、`shop/draw`、`shop/open`（361 条 `tellraw`，107 KB） | GUI 版根本不发 `40..54`，这条链只能从聊天栏触发 |
+| `menu/admin`（17 条 `tellraw`） | 0.9.9.39 起管理页由 GUI 渲染，函数 0 调用点 |
+| `mw_cd` objective、`mw_shop` objective 与 3 处写入 | 前者 0 读 0 写，后者随聊天版商店一起删除 |
+
+保留：`shop/buy` / `shop/pay` / `shop/route` / `shop/points` —— 真正扣款发货和查点数，`/mw buy` 与 GUI 都靠它。
+
+**版本号单一事实源**
+
+新建仓库根目录的 `versions.properties`：
+
+```properties
+datapack=0.9.9.48
+mod=0.3.8
+```
+
+以前要同步改 7 处（`build_mod.py` 的 `OUT`/`version`/`pack.mcmeta`、`verify_mod.py` 的 jar 路径、`build.gradle`、`gradle.properties`、`mwui/src/main/resources/pack.mcmeta`），漏一处就会得到版本号不一致的产物。现在只有这一处。
+
+**一键构建**
+
+- Windows：双击 `mcbuild/build_all.bat`
+- bash：`./mcbuild/build_all.sh`
+
+顺序是「生成数据包 → 校验 → 语义检查 → Gradle 构建」。不把前两步塞进 Gradle，是因为 `build_mod.py` 会重建并同步 `mwui/src/main/resources`，而 `verify_mod.py` 要读刚构建出来的 jar —— 顺序和路径都不适合交给 Gradle 管。
+
+**Java 侧拆成 4 个文件（`ShopScreen` 973 → 617 行）**
+
+| 文件 | 行数 | 职责 |
+|---|---|---|
+| `ShopScreen.java` | 617 | 只负责「画什么、点什么」 |
+| `ShopLayout.java` | 201 | 纯几何：窗口多宽 → 几列、格子多大、这页几行 |
+| `GunStats.java` | 162 | 枪械数值 → 可读文本（类型/伤害/弹速/射速/弹匣/散布/穿甲/重量/换弹/爆炸/倍镜/弹丸数） |
+| `ShopIcons.java` | 117 | 商品 → 图标（载具走 `vehicle_icon` 侧视图） |
+
+`ShopLayout` 是纯数学、不 import 任何 Minecraft 类，可以脱离游戏单独验证；`GunStats` 同理。
+
+**雷达发光清理的小优化**
+
+扫描 chunk 数从 121 降到 81，并加了两道剪枝：区块 AABB 与 64 格圆不相交就跳过、空 chunk（无 BlockEntity）直接跳过。
+
+**为什么枪械数值仍在构建期抄，而不在运行时读 `GunData`**
+
+`sbw/guns/*.json` 是**服务端数据包**里的数据。单人/局域网时客户端与服务器同进程，能拿到；但专用服务器上客户端读不到，`GunData.get(stack, GunProp.X)` 会退回默认值 —— 而这是个纯客户端 GUI。构建期静态抄一份，任何环境下取值一致。
+
+---
+
+## 1.12 缺陷修复（0.9.9.48 / GUI 0.3.8）
+
+这一版把 `mcbuild/缺陷清单核查结论_0.9.9.47.md` 里**判定成立**的条目全修了，没有新玩法。
+
+**经济与公平性（硬漏洞）**
+
+| 症状 | 根因 | 修法 |
+|---|---|---|
+| 上局攒的东西能带进下一局 | `start/go` 只清主背包，不清末影箱 | 补 27 条 `item replace ... enderchest.0..26 with air` |
+| 没选边的人回收，物品扣光但点数进了红方 | `payTeam` 默认落 `#pt_r` | 加 `teamKey()`／`payTeam` 返回 `boolean`，队伍不在或未选边就整单拒绝，**且判定挪到扣物品之前** |
+| 挖一块圆石换 1 点 | `sellStack` 里 `Math.max(1, v)` 保底 | 删保底；改成「先数、先算、再扣」三段，总价不足 1 点直接不回收 |
+
+无队伍时回收会被拒绝，`/mw sell`、`/mw sellall`、GUI 右键三条路径一致。
+
+**会卡死对局 / 影响体验**
+
+- 投票：房主自己发起时旧版只写文案不落实 → 现在 `vote/begin` 里房主发起直接置 `#vt_host 1`（否则房主在线但没手动点同意，投票必定超时）。
+- 阵亡瞬间有真空期（`death/lock` 还没跑到 `death/tick` 的第一次续期）→ `death/lock` 补抗性 5 与缓慢 10。
+- 连杀奖励用 `matches` 精确匹配分数 → 一次多杀跳档就整档漏发，改成区间 `3..4 / 5..6 / 7..9 / 10..14 / 15..`。
+- 据点建造会把区块永久 forceload 住 → `point/stepgo_*` 补四条 `forceload remove`，只删身后不相交的带。
+- 水晶坐标为 X=0 时被误判为「没设」→ 告警与 `setup/go` 闸门都改双轴对称判断。
+- 商品页超过 15 时按钮冲出边框 → 统一用 `pageCap()`（`min(15, max(1, pageCount))`），与 `ShopLayout` 同口径。
+- 自绘侧栏在原版计分板已经隐藏时仍然画 → 判断 `getDisplayObjective(SIDEBAR)` 是否为 `mw_status`。
+- 面板里选边 / 设水晶 / 生成据点每次点击都关面板 → `act(trigger, close)` 分开关闭语义，只有需要一次完成的动作才关。
+
+**权限与清理**
+
+- `/mw` 挂 `.requires(s -> s.getEntity() instanceof ServerPlayer)`，控制台执行会给出清晰报错而不是 NPE。
+- `/mw admin` 一局只发一次（`adminSent`）。
+- `WarHud.score()` 改只读：用 `getPlayerScores(obj)` 查，不再 `getOrCreatePlayerScore` —— 后者会凭空建出「红方点数=0」的条目。
+- `RadarGlowCleaner.sameSide` 在主人离线查不到队伍时原来返回 `false`，会把队友的雷达描边当敌方清掉、让自家阵地变盲区 → 改为返回 `true`，宁可少清一个敌雷达。
+
+**删掉的死代码**
+
+- `PanelChatFilter.java` 整文件（`armExplicit` 0 调用点，而 `arm(int)` 的 ARMED 态会无条件吞掉任意空行 3 秒）。
+- `ShopData.iconFor`（0 调用点，且与 `ShopIcons.iconFor` 行为不一致：无 64 上限、用 `Items.BARRIER` 兜底）。
+- 3 个死 loot table（`kill/t1..t3`），全仓 0 引用。
+
+**一个自己造出来的坑（记在这里免得重犯）**
+
+给 `build_mod.py` 插多行注释时，有一批行忘了行尾逗号，Python 的隐式字符串拼接把注释和下一条命令并成了一行 —— 命令被注释吞掉，永不执行。5 处共 10 行受影响，其中末影箱、`#vt_host`、抗性三条是真实功能失效。往 Python 列表插多行注释，**每行都必须带行尾逗号**，插完要 grep 生成物确认没吞命令。
+
+**构建**
+
+- 数据包 `modernwar-0.9.9.48.jar`：131 文件 / 95,771 B，`verify_mod.py` 八段全过。
+- GUI `modernwarui-0.3.8.jar`：189 条目 / 162,795 B。
+
+---
+
 # 二、安装
 
-1. 把 `卓越前线战局GUI-modernwarui-0.3.7.jar` 放进 `mods/`
+1. 把 `卓越前线战局GUI-modernwarui-0.3.8.jar` 放进 `mods/`
 2. **删掉**旧的 `现代战争战局_modernwar-*.jar`（数据包已内嵌，共存会重复注册函数，`/reload` 会报错）
 3. 启动游戏，进存档后按 **J**
 
@@ -347,7 +451,7 @@ export GRADLE_USER_HOME="$PWD/.gradle-home"
 cd mwui && ./gradlew.bat build --offline --console=plain
 ```
 
-产物 `mwui/build/libs/modernwarui-0.3.7.jar`。
+产物 `mwui/build/libs/modernwarui-0.3.8.jar`。
 
 **`GRADLE_USER_HOME` 必须指向工作区内的目录**（不要用默认的 `~/.gradle`），否则 ForgeGradle 的 AccessTransformer 可能在受限环境下因为只读文件系统崩掉（`ReadOnlyFileSystemException`）。
 
@@ -404,54 +508,3 @@ mwui/src/main/java/com/modernwar/ui/
 **商品悬停：普通 vs 按住 Shift**
 
 ![悬停](docs/preview_tip.png)
-
-## 1.11 代码拆分与一键构建（0.9.9.47 / GUI 0.3.7）
-
-这一版没有新玩法，只做「把该拆的拆开、把该并的并起来」。
-
-**删掉的死代码（数据包 152 → 134 文件，115 KB → 95 KB，减 17.7%）**
-
-| 删掉的 | 依据 |
-|---|---|
-| `shop/p1..p15`、`shop/draw`、`shop/open`（361 条 `tellraw`，107 KB） | GUI 版根本不发 `40..54`，这条链只能从聊天栏触发 |
-| `menu/admin`（17 条 `tellraw`） | 0.9.9.39 起管理页由 GUI 渲染，函数 0 调用点 |
-| `mw_cd` objective、`mw_shop` objective 与 3 处写入 | 前者 0 读 0 写，后者随聊天版商店一起删除 |
-
-保留：`shop/buy` / `shop/pay` / `shop/route` / `shop/points` —— 真正扣款发货和查点数，`/mw buy` 与 GUI 都靠它。
-
-**版本号单一事实源**
-
-新建仓库根目录的 `versions.properties`：
-
-```properties
-datapack=0.9.9.47
-mod=0.3.7
-```
-
-以前要同步改 7 处（`build_mod.py` 的 `OUT`/`version`/`pack.mcmeta`、`verify_mod.py` 的 jar 路径、`build.gradle`、`gradle.properties`、`mwui/src/main/resources/pack.mcmeta`），漏一处就会得到版本号不一致的产物。现在只有这一处。
-
-**一键构建**
-
-- Windows：双击 `mcbuild/build_all.bat`
-- bash：`./mcbuild/build_all.sh`
-
-顺序是「生成数据包 → 校验 → 语义检查 → Gradle 构建」。不把前两步塞进 Gradle，是因为 `build_mod.py` 会重建并同步 `mwui/src/main/resources`，而 `verify_mod.py` 要读刚构建出来的 jar —— 顺序和路径都不适合交给 Gradle 管。
-
-**Java 侧拆成 4 个文件（`ShopScreen` 973 → 617 行）**
-
-| 文件 | 行数 | 职责 |
-|---|---|---|
-| `ShopScreen.java` | 617 | 只负责「画什么、点什么」 |
-| `ShopLayout.java` | 201 | 纯几何：窗口多宽 → 几列、格子多大、这页几行 |
-| `GunStats.java` | 162 | 枪械数值 → 可读文本（类型/伤害/弹速/射速/弹匣/散布/穿甲/重量/换弹/爆炸/倍镜/弹丸数） |
-| `ShopIcons.java` | 117 | 商品 → 图标（载具走 `vehicle_icon` 侧视图） |
-
-`ShopLayout` 是纯数学、不 import 任何 Minecraft 类，可以脱离游戏单独验证；`GunStats` 同理。
-
-**雷达发光清理的小优化**
-
-扫描 chunk 数从 121 降到 81，并加了两道剪枝：区块 AABB 与 64 格圆不相交就跳过、空 chunk（无 BlockEntity）直接跳过。
-
-**为什么枪械数值仍在构建期抄，而不在运行时读 `GunData`**
-
-`sbw/guns/*.json` 是**服务端数据包**里的数据。单人/局域网时客户端与服务器同进程，能拿到；但专用服务器上客户端读不到，`GunData.get(stack, GunProp.X)` 会退回默认值 —— 而这是个纯客户端 GUI。构建期静态抄一份，任何环境下取值一致。

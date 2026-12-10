@@ -2,16 +2,12 @@ package com.modernwar.ui;
 
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * 客户端事件：
- *   1) 按 J（默认）打开战局面板 GUI —— 不需要任何物品
- *   2) 从 GUI 点完按钮后，把数据包重绘到聊天栏的面板块挡掉
+ * 客户端事件：按 J（默认）打开战局面板 GUI —— 不需要任何物品。
  */
 @Mod.EventBusSubscriber(modid = Modernwarui.MODID, value = Dist.CLIENT)
 public final class PanelClientEvents {
@@ -38,16 +34,6 @@ public final class PanelClientEvents {
         }
         if (pressed) {
             mc.setScreen(new WarPanelScreen());
-        }
-    }
-
-    /**
-     * LOWEST 优先级：让其它模组/原版先处理，我们最后决定丢不丢。
-     */
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onChat(ClientChatReceivedEvent event) {
-        if (PanelChatFilter.shouldDrop(event.getMessage())) {
-            event.setCanceled(true);
         }
     }
 }

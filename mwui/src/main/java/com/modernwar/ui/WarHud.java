@@ -90,6 +90,13 @@ public final class WarHud {
         if (mc.screen instanceof WarPanelScreen || mc.screen instanceof ShopScreen) {
             return;
         }
+        // 原版侧边栏当前展示的不是 mw_status 就说明这一局没在跑（或者是别的
+        // 模组换的侧边栏），此时不该画我们的面板 —— 否则单人存档里会凭一堆 0
+        // 冒出一个「红方据点 0」的假战局 HUD。
+        Objective shown = mc.level.getScoreboard().getDisplayObjective(Scoreboard.DISPLAY_SLOT_SIDEBAR);
+        if (shown == null || !"mw_status".equals(shown.getName())) {
+            return;
+        }
 
         Map<String, Integer> v = read(mc);
         if (v == null) {
@@ -106,7 +113,8 @@ public final class WarHud {
         int prot = v.getOrDefault("水晶无敌", 0);
         int elapsed = v.getOrDefault("本局时长", 0);
 
-        boolean started = !(rPts == 0 && bPts == 0 && rPos == 0 && bPos == 0 && prot == 0);
+        boolean started = elapsed > 0
+                || !(rPts == 0 && bPts == 0 && rPos == 0 && bPos == 0 && prot == 0);
 
         List<Row> rows = new ArrayList<>();
         if (started) {
