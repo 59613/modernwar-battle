@@ -2,9 +2,9 @@
 
 给「现代化战局」做的前端。**纯附属**：不修改卓越前线（superbwarfare）本体，也不修改数据包内容。
 
-- 当前版本：**0.3.8**
+- 当前版本：**0.3.9**
 - 依赖：Forge 1.20.1 / 47.x、Java 17
-- 数据包「现代化战局 0.9.9.48」已整包内嵌，**只需要装这一个 jar**
+- 数据包「现代化战局 0.9.9.49」已整包内嵌，**只需要装这一个 jar**
 
 ---
 
@@ -150,7 +150,7 @@
 
 **注意**：这些贴图是卓越前线自带的，本模组只按资源路径引用，不复制、不修改任何原文件。
 
-## 1.4 内嵌的数据包（0.9.9.48）都做了什么
+## 1.4 内嵌的数据包（0.9.9.49）都做了什么
 
 | 模块 | 内容 |
 |---|---|
@@ -327,8 +327,8 @@
 新建仓库根目录的 `versions.properties`：
 
 ```properties
-datapack=0.9.9.48
-mod=0.3.8
+datapack=0.9.9.49
+mod=0.3.9
 ```
 
 以前要同步改 7 处（`build_mod.py` 的 `OUT`/`version`/`pack.mcmeta`、`verify_mod.py` 的 jar 路径、`build.gradle`、`gradle.properties`、`mwui/src/main/resources/pack.mcmeta`），漏一处就会得到版本号不一致的产物。现在只有这一处。
@@ -361,11 +361,30 @@ mod=0.3.8
 
 ---
 
-## 1.12 缺陷修复（0.9.9.48 / GUI 0.3.8）
+## 1.12 缺陷修复（0.9.9.49 / GUI 0.3.9）
 
-这一版把 `mcbuild/缺陷清单核查结论_0.9.9.47.md` 里**判定成立**的条目全修了，没有新玩法。
+这一节分两批：0.9.9.48 修了缺陷清单里判定成立的条目，但**同时引入了 5 个退化**；0.9.9.49 把这 5 个退化连同剩余漏洞一起修掉。
 
-**经济与公平性（硬漏洞）**
+### 1.12.1 0.9.9.49 —— 修掉 0.9.9.48 的退化
+
+| 退化 | 根因 | 修法 |
+|---|---|---|
+| **连杀奖励无限刷分**（P0） | 0.9.9.48 把 `matches 3` 改成区间 `3..4 / 5..6 / 7..9 / 10..14 / 15..`，却没有记录「这一档领过没有」。第 4 杀再领一次 3 杀奖励；7/8/9 杀各领 300；**15 杀之后每杀一个人头都发 1200 点 + 全服标题 + 凋灵音效** | 新增记分板 `mw_streak_tier` 记录本条命已领到的最高档位。发放条件变成「连杀够高 **且** 水位还没到该档」，每个 `kill/sN` 首行把水位推到 N。`death/lock`、`start/go`、`stop`、`round/reset` 四处清零 |
+| **布景被静默拦掉**（P0） | 0.9.9.48 想写 `!(rx==0 && rz==0)`，却写成 4 个连续 `unless score ... matches 0`。`execute` 的条件之间是 **AND**，实际等价于「X≠0 且 Z≠0」——不仅 `X=0` 过不去，连 `Z=0`（例如在 `(100,64,0)` 布景）也被挡住，而且提示只在 `X=0 且 Z=0` 时才说，落在轴线上连报错都没有 | 改成显式标志位 `#bad_r` / `#bad_b`：先归零、再 `if X==0 if Z==0` 置 1、然后按标志位提示、最后按标志位放行。再也不拿合法坐标 `0` 本身当异常判据 |
+| **敌方雷达离线后对我方失效**（P0） | `RadarGlowCleaner.sameSide` 在主人离线时直接 `return true`（注释写「必须保守判同阵营」）。但 `glowingByOwnRadar` 返回 `true` 的语义是**拦截并清除发光**——极性写反了。敌人雷达一离线，我方全员免疫它的描边点亮 | 离线时用 `getProfileCache()` 拿到主人名字，再按名字查计分板队伍；真查不到才 `return false`（判敌方＝不清发光） |
+| **建塔会卸掉红方水晶的常驻加载**（P1） | `point/stepgo_*` 里 `forceload remove ~-48 ~-16 ~-17 ~16`：marker 的起点就是红方水晶，第一步就把 `~-17` 那片水晶自己脚下的区块卸了。水晶区块一卸载，`crystal/check` 的 `@e` 选不中它，等于凭空判「水晶被打掉」。另外四条正交带清不到斜后方象限，斜向移动会一直泄漏 | `point/build_i` 收尾与 `setup/build` 的 `#bi == 6` 处各补两条 `forceload add`（对所有 `mw.crystal` 与 `mw.point` 幂等补回）；`stepgo` 补四条斜向 `forceload remove` |
+| **投票必然超时**（P1） | `vote/begin` 只置 `#vt_host 1`，清票后不给发起人记票。单人 `0*2 > 1` 恒假；双人房主发起、宾客同意也只有 1 票，`1*2 > 2` 仍假，房主必须再手点一次 | `vote/begin` 在 `tag @s add mw.vote_owner` 后补 `scoreboard players set @s mw_vote 1` |
+
+### 1.12.2 0.9.9.49 —— 其余漏洞
+
+- **复活弹药能刷钱**：`NO_SELL` 只排除 `glock_17`，而每次复活白送 16 发 `handgun_ammo` 可整批回收换 10 点，连续自杀就能稳定套现 → 加入 `handgun_ammo`。
+- **残血装备按全新价回收**：`/mw sell` 只要 id 对上就给全价，等于「打到快坏 → 卖掉 → 重买新的」换成折旧价买装备 → `MwCommand.matches` 加 `if (stack.isDamaged()) return false;`。
+- **NBT 规格解析失败反而放行**：`matchesTagSpec` 的 `catch (Exception e) { return true; }` 把解析失败的堆当成目标商品。回收是给钱的一侧，拿不准必须往「不给钱」倒 → 改成 `return false`。
+- **死亡保护有 1 tick 断档**：`death/lock` 与 `death/tick` 给 1 秒抗性/缓速，恰好等于 `game/second` 的刷新周期 → 改成 2 秒。
+
+### 1.12.3 0.9.9.48 保留的修复（仍然有效）
+
+**经济与公平性**
 
 | 症状 | 根因 | 修法 |
 |---|---|---|
@@ -377,11 +396,8 @@ mod=0.3.8
 
 **会卡死对局 / 影响体验**
 
-- 投票：房主自己发起时旧版只写文案不落实 → 现在 `vote/begin` 里房主发起直接置 `#vt_host 1`（否则房主在线但没手动点同意，投票必定超时）。
 - 阵亡瞬间有真空期（`death/lock` 还没跑到 `death/tick` 的第一次续期）→ `death/lock` 补抗性 5 与缓慢 10。
-- 连杀奖励用 `matches` 精确匹配分数 → 一次多杀跳档就整档漏发，改成区间 `3..4 / 5..6 / 7..9 / 10..14 / 15..`。
-- 据点建造会把区块永久 forceload 住 → `point/stepgo_*` 补四条 `forceload remove`，只删身后不相交的带。
-- 水晶坐标为 X=0 时被误判为「没设」→ 告警与 `setup/go` 闸门都改双轴对称判断。
+- 据点建造会把区块永久 forceload 住 → `point/stepgo_*` 补 `forceload remove`（斜向那四条是 0.9.9.49 补的）。
 - 商品页超过 15 时按钮冲出边框 → 统一用 `pageCap()`（`min(15, max(1, pageCount))`），与 `ShopLayout` 同口径。
 - 自绘侧栏在原版计分板已经隐藏时仍然画 → 判断 `getDisplayObjective(SIDEBAR)` 是否为 `mw_status`。
 - 面板里选边 / 设水晶 / 生成据点每次点击都关面板 → `act(trigger, close)` 分开关闭语义，只有需要一次完成的动作才关。
@@ -391,7 +407,6 @@ mod=0.3.8
 - `/mw` 挂 `.requires(s -> s.getEntity() instanceof ServerPlayer)`，控制台执行会给出清晰报错而不是 NPE。
 - `/mw admin` 一局只发一次（`adminSent`）。
 - `WarHud.score()` 改只读：用 `getPlayerScores(obj)` 查，不再 `getOrCreatePlayerScore` —— 后者会凭空建出「红方点数=0」的条目。
-- `RadarGlowCleaner.sameSide` 在主人离线查不到队伍时原来返回 `false`，会把队友的雷达描边当敌方清掉、让自家阵地变盲区 → 改为返回 `true`，宁可少清一个敌雷达。
 
 **删掉的死代码**
 
@@ -399,20 +414,19 @@ mod=0.3.8
 - `ShopData.iconFor`（0 调用点，且与 `ShopIcons.iconFor` 行为不一致：无 64 上限、用 `Items.BARRIER` 兜底）。
 - 3 个死 loot table（`kill/t1..t3`），全仓 0 引用。
 
-**一个自己造出来的坑（记在这里免得重犯）**
+### 1.12.4 两个自己造出来的坑（记在这里免得重犯）
 
-给 `build_mod.py` 插多行注释时，有一批行忘了行尾逗号，Python 的隐式字符串拼接把注释和下一条命令并成了一行 —— 命令被注释吞掉，永不执行。5 处共 10 行受影响，其中末影箱、`#vt_host`、抗性三条是真实功能失效。往 Python 列表插多行注释，**每行都必须带行尾逗号**，插完要 grep 生成物确认没吞命令。
+1. **Python 列表里的多行注释忘了行尾逗号**：隐式字符串拼接把注释和下一条命令并成一行 —— 命令被注释吞掉，永不执行。往 `build_mod.py` 的列表插多行注释，**每行都必须带行尾逗号**，插完要 grep 生成物确认没吞命令。
+2. **`execute` 多条件是 AND，不是 OR**：想表达「非 (A 且 B)」时写成两条 `unless`，得到的是「非 A 且非 B」。这类表达式一律改显式标志位，别靠德摩根律手写。
 
-**构建**
+### 1.12.5 构建
 
-- 数据包 `modernwar-0.9.9.48.jar`：131 文件 / 95,771 B，`verify_mod.py` 八段全过。
-- GUI `modernwarui-0.3.8.jar`：189 条目 / 162,795 B。
-
----
+- 数据包 `现代战争战局_modernwar-0.9.9.49.jar`：131 文件 / 98,997 B，`verify_mod.py` 八段全过（defined 118 / referenced 116 / MISSING 空）。
+- GUI `modernwarui-0.3.9.jar`：189 条目 / 166,192 B。
 
 # 二、安装
 
-1. 把 `卓越前线战局GUI-modernwarui-0.3.8.jar` 放进 `mods/`
+1. 把 `卓越前线战局GUI-modernwarui-0.3.9.jar` 放进 `mods/`
 2. **删掉**旧的 `现代战争战局_modernwar-*.jar`（数据包已内嵌，共存会重复注册函数，`/reload` 会报错）
 3. 启动游戏，进存档后按 **J**
 
@@ -451,7 +465,7 @@ export GRADLE_USER_HOME="$PWD/.gradle-home"
 cd mwui && ./gradlew.bat build --offline --console=plain
 ```
 
-产物 `mwui/build/libs/modernwarui-0.3.8.jar`。
+产物 `mwui/build/libs/modernwarui-0.3.9.jar`。
 
 **`GRADLE_USER_HOME` 必须指向工作区内的目录**（不要用默认的 `~/.gradle`），否则 ForgeGradle 的 AccessTransformer 可能在受限环境下因为只读文件系统崩掉（`ReadOnlyFileSystemException`）。
 
@@ -468,11 +482,13 @@ cd mwui && ./gradlew.bat build --offline --console=plain
 mwui/src/main/java/com/modernwar/ui/
   Modernwarui.java        模组主类
   KeyBindings.java        J 键注册（MOD 总线）
-  PanelClientEvents.java  ClientTick 开面板 + 聊天栏过滤挂载
-  PanelChatFilter.java    从 GUI 点完按钮后吞掉数据包重绘的聊天栏面板
+  PanelClientEvents.java  ClientTick 开面板
   ShopData.java           解析 assets/modernwarui/shop.json
+  ShopLayout.java         商店布局几何（纯计算，不 import 任何 MC 类）—— 0.3.7 拆出
+  ShopScreen.java         基地商店（绘制与交互）
+  ShopIcons.java          载具/物品图标查表与绘制 —— 0.3.7 拆出
+  GunStats.java           枪械数值 tooltip 文案 —— 0.3.7 拆出
   WarPanelScreen.java     战局面板（常用页 / 管理页）
-  ShopScreen.java         基地商店
   MwCommand.java          服务端 /mw 命令（回收、购买、管理权限）—— 0.2.0 新增
   RadarGlowCleaner.java   补偿本体的雷达自我高亮 —— 0.2.0 新增
   WarHud.java             自绘侧边栏（FORGE 总线：画面板 + 取消原版计分板 + 藏 bossbar）—— 0.3.2

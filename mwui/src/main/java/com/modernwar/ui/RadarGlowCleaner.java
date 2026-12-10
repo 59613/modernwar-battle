@@ -158,10 +158,24 @@ public final class RadarGlowCleaner {
             Team other = ownerPlayer.getTeam();
             return other != null && other.getName().equals(mine.getName());
         }
-        // 主人离线（或换维度走了）时查不到他的队伍 —— 这里必须保守判「同阵营」，
-        // 因为返回 false 的后果是<b>把这块雷达的描边当敌方标记清掉</b>：
-        // 队友离线留下的雷达会让自己的队伍在地图上变成一片看不见的盲区。
-        // 宁可少清一个敌雷达，也不能把队友的阵地抹掉。
-        return true;
+        // 主人离线（或换维度走了）：在线表查不到，但可以用 profileCache 拿到他的
+        // 名字，再按名字去计分板查队伍。旧版在这里直接 return true（判同阵营），
+        // 后果是<b>敌人的雷达一旦主人离线就对我方完全失效</b> —— 极性写反了。
+        // 注意：这里不能写成 cache == null ? Optional.empty() : cache.get(owner)。
+        // 三元表达式会把 Optional<GameProfile> 上推成 Optional<Object>，
+        // 于是 profile.get() 只剩 Object，getName() 直接编译不过。
+        var cache = p.getServer().getProfileCache();
+        if (cache != null) {
+            var profile = cache.get(owner);
+            if (profile.isPresent()) {
+                Team other = p.getServer().getScoreboard().getPlayersTeam(profile.get().getName());
+                if (other != null) {
+                    return other.getName().equals(mine.getName());
+                }
+            }
+        }
+        // 真查不到才保守判敌方（= 不清发光）：宁可少清一个我方雷达，
+        // 也不能让敌方雷达白给。
+        return false;
     }
 }
