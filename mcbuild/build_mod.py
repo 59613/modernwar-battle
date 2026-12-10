@@ -2120,9 +2120,7 @@ CLOSE_TRIG = FIRST_PAGE_TRIG + PAGES
 POINTS_TRIG = 39
 BUY_BASE = 1000
 
-NO_SELL = {'glock_17', 'handgun_ammo'}   # 不参与回收：初始/复活白送，能回收就是刷钱口子
-# 手枪弹药单件价不足 1 点（30*7/(10*32) = 0），但复活白送 16 发整批回收能换 10 点，
-# 连续自杀就能在【回收背包】里稳定套现，所以弹药也必须排除。
+NO_SELL = {'glock_17'}   # 不参与回收：初始/复活白送，能回收就是刷钱口子
 
 IDX = dict((i, e) for i, e in enumerate(SHOP, start=1))
 

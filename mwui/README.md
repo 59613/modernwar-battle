@@ -2,9 +2,9 @@
 
 给「现代化战局」做的前端。**纯附属**：不修改卓越前线（superbwarfare）本体，也不修改数据包内容。
 
-- 当前版本：**0.3.9**
+- 当前版本：**0.3.10**
 - 依赖：Forge 1.20.1 / 47.x、Java 17
-- 数据包「现代化战局 0.9.9.49」已整包内嵌，**只需要装这一个 jar**
+- 数据包「现代化战局 0.9.9.50」已整包内嵌，**只需要装这一个 jar**
 
 ---
 
@@ -150,7 +150,7 @@
 
 **注意**：这些贴图是卓越前线自带的，本模组只按资源路径引用，不复制、不修改任何原文件。
 
-## 1.4 内嵌的数据包（0.9.9.49）都做了什么
+## 1.4 内嵌的数据包（0.9.9.50）都做了什么
 
 | 模块 | 内容 |
 |---|---|
@@ -327,8 +327,8 @@
 新建仓库根目录的 `versions.properties`：
 
 ```properties
-datapack=0.9.9.49
-mod=0.3.9
+datapack=0.9.9.50
+mod=0.3.10
 ```
 
 以前要同步改 7 处（`build_mod.py` 的 `OUT`/`version`/`pack.mcmeta`、`verify_mod.py` 的 jar 路径、`build.gradle`、`gradle.properties`、`mwui/src/main/resources/pack.mcmeta`），漏一处就会得到版本号不一致的产物。现在只有这一处。
@@ -361,9 +361,9 @@ mod=0.3.9
 
 ---
 
-## 1.12 缺陷修复（0.9.9.49 / GUI 0.3.9）
+## 1.12 缺陷修复（0.9.9.50 / GUI 0.3.10）
 
-这一节分两批：0.9.9.48 修了缺陷清单里判定成立的条目，但**同时引入了 5 个退化**；0.9.9.49 把这 5 个退化连同剩余漏洞一起修掉。
+这一节分两批：0.9.9.48 修了缺陷清单里判定成立的条目，但**同时引入了 5 个退化**；0.9.9.49 把这 5 个退化连同剩余漏洞一起修掉；0.9.9.50 回退两条过度设计。
 
 ### 1.12.1 0.9.9.49 —— 修掉 0.9.9.48 的退化
 
@@ -377,10 +377,13 @@ mod=0.3.9
 
 ### 1.12.2 0.9.9.49 —— 其余漏洞
 
-- **复活弹药能刷钱**：`NO_SELL` 只排除 `glock_17`，而每次复活白送 16 发 `handgun_ammo` 可整批回收换 10 点，连续自杀就能稳定套现 → 加入 `handgun_ammo`。
-- **残血装备按全新价回收**：`/mw sell` 只要 id 对上就给全价，等于「打到快坏 → 卖掉 → 重买新的」换成折旧价买装备 → `MwCommand.matches` 加 `if (stack.isDamaged()) return false;`。
 - **NBT 规格解析失败反而放行**：`matchesTagSpec` 的 `catch (Exception e) { return true; }` 把解析失败的堆当成目标商品。回收是给钱的一侧，拿不准必须往「不给钱」倒 → 改成 `return false`。
 - **死亡保护有 1 tick 断档**：`death/lock` 与 `death/tick` 给 1 秒抗性/缓速，恰好等于 `game/second` 的刷新周期 → 改成 2 秒。
+
+### 1.12.2b 0.9.9.50 —— 回退两条判定无意义的限制
+
+- **复活弹药回收**：上一版把 `handgun_ammo` 加进 `NO_SELL`。实测代价是玩家连手枪弹都处理不掉，而收益（防连续自杀套现）远小于负担 → **退回 `NO_SELL = {'glock_17'}`**。
+- **残血装备按全新价回收**：上一版加 `stack.isDamaged()` 拦下受损物品。实际对局里没人会"打到快坏去卖"，属于过度设计 → **删掉该判断**，恢复按 id 回收。
 
 ### 1.12.3 0.9.9.48 保留的修复（仍然有效）
 
@@ -421,12 +424,12 @@ mod=0.3.9
 
 ### 1.12.5 构建
 
-- 数据包 `现代战争战局_modernwar-0.9.9.49.jar`：131 文件 / 98,997 B，`verify_mod.py` 八段全过（defined 118 / referenced 116 / MISSING 空）。
-- GUI `modernwarui-0.3.9.jar`：189 条目 / 166,192 B。
+- 数据包 `现代战争战局_modernwar-0.9.9.50.jar`：131 文件 / 98,997 B，`verify_mod.py` 八段全过（defined 118 / referenced 116 / MISSING 空）。
+- GUI `modernwarui-0.3.10.jar`：189 条目 / 166,171 B。
 
 # 二、安装
 
-1. 把 `卓越前线战局GUI-modernwarui-0.3.9.jar` 放进 `mods/`
+1. 把 `卓越前线战局GUI-modernwarui-0.3.10.jar` 放进 `mods/`
 2. **删掉**旧的 `现代战争战局_modernwar-*.jar`（数据包已内嵌，共存会重复注册函数，`/reload` 会报错）
 3. 启动游戏，进存档后按 **J**
 
@@ -465,7 +468,7 @@ export GRADLE_USER_HOME="$PWD/.gradle-home"
 cd mwui && ./gradlew.bat build --offline --console=plain
 ```
 
-产物 `mwui/build/libs/modernwarui-0.3.9.jar`。
+产物 `mwui/build/libs/modernwarui-0.3.10.jar`。
 
 **`GRADLE_USER_HOME` 必须指向工作区内的目录**（不要用默认的 `~/.gradle`），否则 ForgeGradle 的 AccessTransformer 可能在受限环境下因为只读文件系统崩掉（`ReadOnlyFileSystemException`）。
 

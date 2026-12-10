@@ -1,0 +1,16 @@
+# 行尾约定
+#
+# .bat 必须存 CRLF：cmd.exe 逐字节解析批处理，只有 LF 时会把一行拆成几条
+# 乱码指令（实测报 "'本机有' is not recognized as an internal or external command"）。
+# .sh 必须存 LF：CRLF 会让 bash 报 $'\r': command not found。
+# 其余文件统一 LF，避免中文文档在 diff 里整篇变色。
+
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh  text eol=lf
+
+*.jar  binary
+*.png  binary
+*.zip  binary

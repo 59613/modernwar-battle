@@ -289,11 +289,6 @@ public final class MwCommand {
         if (item == null || !stack.is(item)) {
             return false;
         }
-        // 已受损/已耗能的物品不许按全新价回收：否则「打到快坏 -> 卖掉 -> 重买新的」
-        // 等于用折旧价换全新装备，是白嫖耐久的门路。
-        if (stack.isDamaged()) {
-            return false;
-        }
         // 同一件物品可能有多个 NBT 变体（普通 C4 / 遥控 C4）。带 NBT 的商品只认
         // 自己的标签；不带 NBT 的商品要排除掉那些「其实是别的变体」的堆。
         if (hasTagSpec(it)) {
